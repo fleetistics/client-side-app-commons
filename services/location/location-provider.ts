@@ -2,16 +2,50 @@ import { GlobalAlert } from "@/client-side.Commons/lib/global-alert";
 import { LOCATION_MESSAGES } from "./location-messages";
 import { isLocationPermissionError, LocationProviderStatus, LocationProviderStatusEnum, LocationService } from "./locationService";
 import BackgroundGeolocation, { AuthorizationStatus } from "react-native-background-geolocation";
-import type { HttpEvent, HeartbeatEvent, Location, LocationError, ProviderChangeEvent, Subscription } from '@transistorsoft/background-geolocation-types';
-import { AuthToken, notifyAuthLost } from "@/client-side.Commons/dataLayer/core/apiSlice";
-import { createStandaloneRefreshApi, refreshAccessToken } from "@/client-side.Commons/userSession/userSessionApi";
+import type { AuthorizationEvent, HttpEvent, HeartbeatEvent, Location, LocationError, ProviderChangeEvent, Subscription } from '@transistorsoft/background-geolocation-types';
 import { APP_URLS } from "@/client-side.Impl/config/app-urls";
 import { SubscribeIsAppActive } from "../app-state-context";
+import { buildLocationAuthorization } from "./location-authorization";
+
+// ---- Auth diagnostics (401 on location-report while the app reports in the background) ----
+// Lines go to console AND to the plugin's persisted native log (logger.warn, because logLevel is
+// Warning): the native log survives the JS runtime being dead, and can be pulled later with
+// BackgroundGeolocation.logger.getLog(). Search for "[AUTH-DIAG]".
+function authDiag(message: string) {
+    const line = `[AUTH-DIAG] ${new Date().toISOString()} ${message}`;
+    console.log(line);
+    try { BackgroundGeolocation.logger.warn(line); } catch { /* logging must never break the flow */ }
+}
+
+// Describes a bearer token without exposing it: expiry time and the time left.
+function describeToken(token: string | undefined | null): string {
+    if (!token) return 'none';
+    try {
+        const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const exp = JSON.parse((globalThis as any).atob(payload)).exp as number | undefined;
+        if (exp == null) return `len=${token.length} (no exp)`;
+        const leftSec = Math.round(exp - Date.now() / 1000);
+        return `len=${token.length} ...${token.slice(-6)} exp=${new Date(exp * 1000).toISOString()} (${leftSec >= 0 ? `in ${leftSec}s` : `EXPIRED ${-leftSec}s ago`})`;
+    } catch {
+        return `len=${token.length} ...${token.slice(-6)} (cannot decode)`;
+    }
+}
+
+// The token the native plugin will actually send: its stored authorization.accessToken.
+async function describeNativeToken(): Promise<string> {
+    try {
+        const state: any = await BackgroundGeolocation.getState();
+        return describeToken(state?.authorization?.accessToken);
+    } catch (error) {
+        return `unreadable (${String(error)})`;
+    }
+}
 
 export class LocationProvider {
     private mWasAuthorized: boolean = true;
     private mHasShownInitialWarning = false;
     private mOnHttpSubscription: Subscription;
+    private mOnAuthorizationSubscription: Subscription;
     private mOnLocationSubscription: Subscription;
     private mOnHeartbeatSubscription: Subscription;
     private mOnProviderChangeSubscription: Subscription;
@@ -29,38 +63,30 @@ export class LocationProvider {
 
     }
     constructor() {
-
+        authDiag('LocationProvider constructed');
         // BackgroundGeolocation.getProviderState()
         //     .then((event) => LocationService.GetInstance().UpdateProviderStatus(LocationProviderStatus.FromProviderChangeEvent(event)))
         //     .catch((error) => console.error('[LocationProvider] getProviderState failed', error));
 
+        // Upload results, for logging only: on a 401 the plugin refreshes its own location token
+        // (see location-authorization.ts) and retries; JS doesn't need to do anything.
         this.mOnHttpSubscription = BackgroundGeolocation.onHttp(async (response: HttpEvent) => {
             if (response.status === 200) return;
-
-            if (response.status !== 401) {
-                console.warn('[LocationProvider] onHttp error', response);
-                BackgroundGeolocation.logger.error(`HTTP failed [${response.status}] [${response.responseText}]`);
+            if (response.status === 401) {
+                authDiag(`onHttp 401 - native token=${await describeNativeToken()}; plugin refreshes it`);
                 return;
             }
-
-            console.log('[LocationProvider] onHttp 401 Unauthorized, refreshing auth token');
-            // Shares apiSlice's single-flight refresh latch so a concurrent RTK Query
-            // request hitting 401 at the same time doesn't trigger a second refresh
-            // that invalidates this one's cookie (see MediaUploadService).
-            const refreshed = await refreshAccessToken(createStandaloneRefreshApi('locationReport'), {});
-            if (!refreshed) {
-                notifyAuthLost();
-                console.error('[LocationProvider] onHttp 401 Unauthorized, auth token refresh failed');
-                return;
+            console.warn('[LocationProvider] onHttp error', response);
+            BackgroundGeolocation.logger.error(`HTTP failed [${response.status}] [${response.responseText}]`);
+        });
+        // Result of the plugin's native refresh to REFRESH_LOCATION_TOKEN_URL. A failure (refresh token
+        // revoked or expired) leaves uploads failing until the next check-session issues a new token.
+        this.mOnAuthorizationSubscription = BackgroundGeolocation.onAuthorization((event: AuthorizationEvent) => {
+            if (event.success) {
+                authDiag(`location token refreshed, native token now=${describeToken(event.response?.access_token)}`);
+            } else {
+                authDiag(`location token refresh FAILED status=${event.status} error=${event.error}`);
             }
-            await BackgroundGeolocation.setConfig({
-                http: {
-                    autoSync: true, url: APP_URLS.LOCATION_REPORT_URL, headers: {
-                        Authorization: `Bearer ${AuthToken.get() ?? ''}`
-                    }
-                }
-            });
-            console.log('[LocationProvider] onHttp 401 Unauthorized, auth token updated');
         });
         this.mOnLocationSubscription = BackgroundGeolocation.onLocation((location: Location) => {
             LocationService.GetInstance().CheckAndUpdateLocation(location);
@@ -83,7 +109,13 @@ export class LocationProvider {
         });
     }
     async Init(shouldReportLocation: boolean) {
-
+        // Issued by check-session on this app start. ready() applies the config every launch, so the
+        // plugin starts from this token; afterwards it rotates it natively (also while the app is closed).
+        const authorization = buildLocationAuthorization();
+        authDiag(`LocationProvider.Init shouldReport=${shouldReportLocation} locationToken=${describeToken(authorization?.accessToken)}`);
+        if (!authorization) {
+            console.error('[LocationProvider] check-session returned no AppLocationTokenInfo; location uploads will be rejected (401)');
+        }
         try {
             const state = await BackgroundGeolocation.ready({
                 // Geolocation Config
@@ -124,10 +156,9 @@ export class LocationProvider {
                     batchSync: true,          // <-- Sync locations to server in a single HTTP request.
                     rootProperty: '.',
                     url: APP_URLS.LOCATION_REPORT_URL,
-                    headers: {
-                        Authorization: `Bearer ${AuthToken.get() ?? ''}`,
-                    },
+                    // No Authorization header here: the plugin adds `Bearer <authorization.accessToken>` itself.
                 },
+                authorization,
                 activity: {
                     disableMotionActivityUpdates: false,
                     stopOnStationary: false,
@@ -136,6 +167,7 @@ export class LocationProvider {
                 },
             });
 
+            authDiag(`ready done enabled=${state.enabled} native token=${await describeNativeToken()}`);
             if (shouldReportLocation) {
                 if (!state.enabled) await BackgroundGeolocation.start();
                 // By now the OS permission prompt (if any) has been asked and answered, so this
@@ -168,10 +200,12 @@ export class LocationProvider {
         });
     }
     public Destroy() {
+        authDiag('LocationProvider.Destroy - onHttp listener removed (native uploads continue without JS 401 handling)');
         this.mIsDestroyed = true;
         this.mUnsubscribeIsAppActive?.();
         this.mUnsubscribeIsAppActive = undefined;
         this.mOnHttpSubscription.remove();
+        this.mOnAuthorizationSubscription.remove();
         this.mOnLocationSubscription.remove();
         this.mOnHeartbeatSubscription.remove();
         this.mOnProviderChangeSubscription.remove();

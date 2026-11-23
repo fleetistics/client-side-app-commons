@@ -5,7 +5,6 @@ import { store } from '@/client-side.Commons/dataLayer/core/store';
 import { locationAcquired } from '@/app.Commons/dataLayer/api/other/locationApi';
 import { GPSLocation, GPSLocationAccuracy } from '@/client-side.Commons/dataLayer/model/gps-location';
 import { MathUtils } from '@/client-side.Commons/helpers/math-utils';
-import { AuthToken } from '@/client-side.Commons/dataLayer/core/apiSlice';
 
 export function isLocationPermissionError(error: any): boolean {
     if (!error) return false;
@@ -188,13 +187,8 @@ export class LocationService {
             if (!shouldReportLocation) {
                 await BackgroundGeolocation.stop();
             } else {
-                await BackgroundGeolocation.setConfig({
-                    http: {
-                        headers: {
-                            Authorization: `Bearer ${AuthToken.get() ?? ''}`
-                        }
-                    }
-                });
+                // No token to set: the plugin already holds its own location token (set in
+                // LocationProvider.Init, refreshed natively since).
                 await BackgroundGeolocation.start();
                 await this.GetCurrentLocationAsync();
                 console.log(`LocationService::applyReportLocationModeChange location reported: ${JSON.stringify(this.mLatestLocation)}`);
