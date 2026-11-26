@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { getApp } from '@react-native-firebase/app';
 import { getCrashlytics, recordError } from '@react-native-firebase/crashlytics';
 import { InitError } from '@/client-side.Impl/bootstrap/init-error';
-import { ReportIssuePage } from '@/pages/core/ReportIssuePage';
+import { ReportIssuePage } from '@/pages/system/ReportIssuePage';
 
 type AppErrorBoundaryProps = { children: ReactNode };
 type AppErrorBoundaryState = {

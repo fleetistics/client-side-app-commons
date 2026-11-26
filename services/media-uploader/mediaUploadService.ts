@@ -3,10 +3,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { uploadBinaryFile } from "./nativeUploadClient";
 import { GetIsAppActive, SubscribeIsAppActive } from "../app-state-context";
 import { StringUtils } from "@/client-side.Commons/helpers/string";
-import { ServerInboundUploadedMedia } from "@/client-side.Commons/dataLayer/model/uploaded-media";
+
 import { AuthToken, notifyAuthLost } from "@/client-side.Commons/dataLayer/core/apiSlice";
 import { createStandaloneRefreshApi, refreshAccessToken } from "@/client-side.Commons/userSession/userSessionApi";
 import { APP_URLS } from "@/client-side.Impl/config/app-urls";
+import { InboundUploadedMediaDto } from "@/client-side.Commons/dataLayer/open-api/models/InboundUploadedMediaDto";
 
 
 export function StartMediaUpload(patch?: any) {
@@ -28,7 +29,7 @@ export class MediaUploadService {
         this.getInstance().enqueueSingleMedia(guid, url, mediaType);
     }
 
-    public static Enqueue(medias: ServerInboundUploadedMedia[]) {
+    public static Enqueue(medias: InboundUploadedMediaDto[]) {
         for (let i = 0, n = medias.length; i < n; i++) {
             this.getInstance().enqueueSingleMedia(medias[i].Guid ?? "", medias[i].Url ?? "", medias[i].MediaType ?? 0);
         }
