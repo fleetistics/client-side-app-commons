@@ -14,14 +14,29 @@ export type PhoneCountry = {
   flag: string;
 };
 
+// Created once: constructing Intl.DisplayNames is expensive, and it used to happen for every region.
+let displayNames: { of(region: string): string | undefined } | null | undefined;
 function regionName(region: string): string {
   try {
-    const DisplayNames = (Intl as any)?.DisplayNames;
-    if (DisplayNames) return new DisplayNames(['en'], { type: 'region' }).of(region) ?? region;
+    if (displayNames === undefined) {
+      const DisplayNames = (Intl as any)?.DisplayNames;
+      displayNames = DisplayNames ? new DisplayNames(['en'], { type: 'region' }) : null;
+    }
+    if (displayNames) return displayNames.of(region) ?? region;
   } catch {
     // Intl.DisplayNames is not available on every JS engine - fall back to the code.
+    displayNames = null;
   }
   return region;
+}
+
+function buildCountry(region: string): PhoneCountry {
+  return {
+    region,
+    dialCode: `+${phoneUtil.getCountryCodeForRegion(region)}`,
+    name: regionName(region),
+    flag: regionFlag(region),
+  };
 }
 
 function regionFlag(region: string): string {
@@ -34,18 +49,18 @@ export function GetPhoneCountries(): PhoneCountry[] {
   countries ??= phoneUtil
     .getSupportedRegions()
     .filter((r) => /^[A-Z]{2}$/.test(r))
-    .map((region) => ({
-      region,
-      dialCode: `+${phoneUtil.getCountryCodeForRegion(region)}`,
-      name: regionName(region),
-      flag: regionFlag(region),
-    }))
+    .map(buildCountry)
     .sort((a, b) => a.name.localeCompare(b.name));
   return countries;
 }
 
+/** One country by region. Does not build the full list (that is only needed by the picker). */
 export function GetPhoneCountry(region: string | null | undefined): PhoneCountry | undefined {
-  return GetPhoneCountries().find((c) => c.region === region);
+  if (countries) return countries.find((c) => c.region === region);
+  if (!region || !/^[A-Z]{2}$/.test(region) || !(phoneUtil.getSupportedRegions() as string[]).includes(region)) {
+    return undefined;
+  }
+  return buildCountry(region);
 }
 
 function nativeLocale(): string | undefined {

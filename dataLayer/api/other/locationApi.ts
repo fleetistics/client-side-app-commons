@@ -1,8 +1,8 @@
 import { PayloadAction, createSlice } from '@reduxjs/toolkit';
 import type { RootState } from '@/client-side.Commons/dataLayer/core/store';
 import { useAppSelector } from '@/client-side.Commons/dataLayer/core/hooks';
-import { LocationProviderStatusEnum } from '@/app.Commons/services/location/locationService';
-import type { LocationProviderPrecision } from '@/app.Commons/services/location/locationService';
+import { LocationProviderStatusEnum } from '@/app.Commons/services/location/location-service';
+import type { LocationProviderPrecision } from '@/app.Commons/services/location/location-service';
 import { GPSLocation } from '@/client-side.Commons/dataLayer/model/gps-location';
 import { APP_CONFIG } from '@/client-side.Impl/config/app-config';
 

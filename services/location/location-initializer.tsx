@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LocationProvider } from '@/app.Commons/services/location/location-provider';
-import { LocationService } from '@/app.Commons/services/location/locationService';
-import { InitWaiter } from '../../client-side.Impl/bootstrap/init-waiter';
+import { LocationService } from '@/app.Commons/services/location/location-service';
+import { InitWaiter } from '../../../client-side.Impl/bootstrap/init-waiter';
 
 import { getErrorMessage } from '@/client-side.Commons/dataLayer/core/apiError';
 import { InitError } from '@/client-side.Impl/bootstrap/init-error';
@@ -17,26 +17,20 @@ export function LocationInitializer(props: { children: React.ReactNode }) {
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        let cancelled = false;
         let locationProviderInstance: LocationProvider | undefined;
         (async () => {
             try {
                 const shouldReport = await LocationReportEnabledManager.GetInstance().Init();
-                if (cancelled) return;
                 LocationService.GetInstance().InitLocationReportState(shouldReport);
-                locationProviderInstance = new LocationProvider();
-                await locationProviderInstance.Init(shouldReport);
-                if (cancelled) return;
+                await LocationProvider.GetInstance().Init(shouldReport);
                 setIsLocationInitialized(true);
             } catch (error) {
-                if (cancelled) return;
                 console.error('[LocationInitializer] init failed', error);
                 setErrorMsg(getErrorMessage(error));
             }
         })();
         return () => {
-            cancelled = true;
-            locationProviderInstance?.Destroy();
+            LocationProvider.GetInstance().Destroy();
         };
     }, [attempt]);
 

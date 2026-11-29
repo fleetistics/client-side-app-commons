@@ -5,6 +5,7 @@ import { store } from '@/client-side.Commons/dataLayer/core/store';
 import { locationAcquired } from '@/app.Commons/dataLayer/api/other/locationApi';
 import { GPSLocation, GPSLocationAccuracy } from '@/client-side.Commons/dataLayer/model/gps-location';
 import { MathUtils } from '@/client-side.Commons/helpers/math-utils';
+import { LocationProvider } from './location-provider';
 
 export function isLocationPermissionError(error: any): boolean {
     if (!error) return false;
@@ -112,6 +113,7 @@ export class LocationService {
     }
 
     public async GetCurrentLocationAsync(): Promise<GPSLocation> {
+        console.log(`[LOC] GetCurrentLocationAsync called (isReported=${this.mIsLocationReported})`);
         try {
             var location = await BackgroundGeolocation.getCurrentPosition({
                 timeout: 30,          // 30 second timeout to fetch location
@@ -120,10 +122,12 @@ export class LocationService {
                 samples: 3,           // How many location samples to attempt.
                 persist: this.mIsLocationReported, // Not reporting: don't queue the fix, or it would be uploaded later.
             });
+            console.log(`[LOC] getCurrentPosition resolved`);
             if (this.CheckAndUpdateLocation(location)) return this.mLatestLocation;
             else return this.locationToGPSLocation(location);
 
         } catch (error) {
+            console.warn(`[LOC] getCurrentPosition failed (have last=${this.mLatestLocation.TimeStamp !== -1})`, error);
             if (this.mLatestLocation) {
                 console.warn('[LocationService] getCurrentPosition failed, falling back to last known location', error);
                 return this.mLatestLocation;
@@ -134,19 +138,43 @@ export class LocationService {
 
     public CheckAndUpdateLocation(loc: Location): boolean {
         //console.log(`LocationService::CheckAndUpdateLocation ${loc.timestamp}`,loc,this.mLatestLocation);
-        this.mLatestPlatformLocation = loc;
-        if ((!loc.coords.accuracy || loc.coords.accuracy < 60) && (loc.coords.latitude && loc.coords.longitude)) {
-            let tmpTimeStamp = Math.floor(new Date(loc.timestamp).getTime() / 1000);
-            //if (this.mLatestLocation ) console.log(`LocationService::CheckAndUpdateLocation(tmpTimeStamp-this.mLatestLocation.TimeStamp) ${(tmpTimeStamp-this.mLatestLocation.TimeStamp!)} ${Math.abs(this.mLatestLocation.Lat! - loc.coords.latitude)} ${Math.abs(this.mLatestLocation.Lng! - loc.coords.longitude)}`);
-            if (this.mLatestLocation.TimeStamp === -1 || ((this.mLatestLocation.TimeStamp && (tmpTimeStamp - this.mLatestLocation.TimeStamp) > 2) && (Math.abs(this.mLatestLocation.Lat! - loc.coords.latitude) > 0.00001 || Math.abs(this.mLatestLocation.Lng! - loc.coords.longitude) > 0.00001))) {
-
-                this.mLatestLocation = this.locationToGPSLocation(loc, tmpTimeStamp);
-                //console.log(`LocationService::CheckAndUpdateLocation update was dispatched ${tmpTimeStamp}`,this.mLatestLocation);
-                store.dispatch(locationAcquired(this.mLatestLocation));
-
-                return true;
-            }
+        // Intermediate getCurrentPosition / motionchange samples: not persisted by the plugin, and a
+        // rough early sample must not block the final (best) fix. The final fix arrives separately.
+        const { accuracy, latitude, longitude } = loc.coords;
+        const desc = `lat=${latitude} lng=${longitude} acc=${accuracy} ts=${loc.timestamp} event=${loc.event ?? '-'} sample=${!!loc.sample}`;
+        if (loc.sample) {
+            console.log(`[LOC] rejected (sample) ${desc}`);
+            return false;
         }
+        this.mLatestPlatformLocation = loc;
+
+        if (accuracy && accuracy >= 60) {
+            console.log(`[LOC] rejected (accuracy >= 60) ${desc}`);
+            return false;
+        }
+        if (latitude == null || longitude == null) {
+            console.log(`[LOC] rejected (no coords) ${desc}`);
+            return false;
+        }
+
+        const ts = Math.floor(new Date(loc.timestamp).getTime() / 1000);
+        const prev = this.mLatestLocation;
+        const isFirst = prev.TimeStamp === -1;
+        const dt = ts - (prev.TimeStamp ?? 0);
+        const next = this.locationToGPSLocation(loc, ts);
+        const moved = Math.abs(prev.Lat! - latitude) > 0.00001 || Math.abs(prev.Lng! - longitude) > 0.00001;
+        // GPSLocationAccuracy: lower value = better (Fine = 1 ... Bad = 4).
+        const betterAcc = prev.Acc == null || next.Acc! < prev.Acc;
+        // Refresh timestamp/speed/accuracy periodically even when stationary.
+        const staleRefresh = dt > 60;
+
+        if (isFirst || (dt > 2 && (moved || betterAcc || staleRefresh))) {
+            this.mLatestLocation = next;
+            store.dispatch(locationAcquired(next));
+            console.log(`[LOC] ACCEPTED -> store (first=${isFirst} dt=${dt} moved=${moved} betterAcc=${betterAcc} stale=${staleRefresh}) ${desc}`);
+            return true;
+        }
+        console.log(`[LOC] rejected (no change: dt=${dt} moved=${moved} betterAcc=${betterAcc}) ${desc}`);
         return false;
     }
 
@@ -172,33 +200,33 @@ export class LocationService {
     // }
 
     public InitLocationReportState(isLocationReported: boolean): void {
+        console.log(`LocationService::InitLocationReportState called with isLocationReported: ${isLocationReported}`);
         this.mIsLocationReported = isLocationReported;
     }
     public IsLocationReported(): boolean {
         return this.mIsLocationReported;
     }
 
-    public async UpdateLocationReportState(shouldReportLocation: boolean) {
-        if (shouldReportLocation == this.mIsLocationReported) return;
-        
-        //store.dispatch(reportLocationStatusUpdated(shouldReportLocation));
-        console.log(`LocationService::applyReportLocationModeChange shouldReportLocation=${shouldReportLocation} `);
-        try {
-            if (!shouldReportLocation) {
-                await BackgroundGeolocation.stop();
-            } else {
-                // No token to set: the plugin already holds its own location token (set in
-                // LocationProvider.Init, refreshed natively since).
-                await BackgroundGeolocation.start();
-                await this.GetCurrentLocationAsync();
-                console.log(`LocationService::applyReportLocationModeChange location reported: ${JSON.stringify(this.mLatestLocation)}`);
-                
+    public async StopLocationReport(): Promise<void> {
+        if (this.mIsLocationReported) {
+            await LocationProvider.GetInstance().StopReportLocation();
+            this.mIsLocationReported = false;
+        }
+    }
+    public async UpdateLocationReportState(shouldReportLocation: boolean, doRestartAuth: boolean): Promise<void> {
+        console.log(`UpdateLocationReportState called with shouldReportLocation: ${shouldReportLocation}, doRestartAuth: ${doRestartAuth}, current mIsLocationReported: ${this.mIsLocationReported}`);
+        if (doRestartAuth) {
+            if (this.mIsLocationReported) {
+                await LocationProvider.GetInstance().StopReportLocation();
             }
             this.mIsLocationReported = shouldReportLocation;
-        } catch (error) {
-            if (!isLocationPermissionError(error)) {
-                console.error('[LocationService] applyReportLocationModeChange failed', error);
-            }
+            await LocationProvider.GetInstance().UpdateAuthorization(this.mIsLocationReported);
+        }
+        else {
+            if (shouldReportLocation == this.mIsLocationReported) return;
+            this.mIsLocationReported = shouldReportLocation;
+            if (this.mIsLocationReported) await LocationProvider.GetInstance().StartReportLocation();
+            else await LocationProvider.GetInstance().StopReportLocation();
         }
     }
 

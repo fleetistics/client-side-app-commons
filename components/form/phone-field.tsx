@@ -149,13 +149,15 @@ function CountryPickerModal({ visible, selectedRegion, onSelect, onClose }: Coun
   const [query, setQuery] = React.useState('');
 
   const items = React.useMemo(() => {
+    // Building the country list is costly: not while the modal is closed (it is mounted with the form).
+    if (!visible) return [];
     const q = query.trim().toLowerCase();
     const all = GetPhoneCountries();
     if (!q) return all;
     return all.filter(
       (c) => c.name.toLowerCase().includes(q) || c.region.toLowerCase() === q || c.dialCode.includes(q)
     );
-  }, [query]);
+  }, [query, visible]);
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} onDismiss={() => setQuery('')}>
