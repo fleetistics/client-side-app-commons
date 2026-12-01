@@ -103,7 +103,7 @@ export class LocationProvider {
         //     .then((event) => LocationService.GetInstance().UpdateProviderStatus(LocationProviderStatus.FromProviderChangeEvent(event)))
         //     .catch((error) => console.error('[LocationProvider] getProviderState failed', error));
 BackgroundGeolocation.onEnabledChange(e => console.log('[BG] enabledChange', e));
-BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isMoving, e.location?.uuid));
+BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isMoving));
         // Upload results, for logging only: on a 401 the plugin refreshes its own location token
         // (see location-authorization.ts) and retries; JS doesn't need to do anything.
         this.mOnHttpSubscription = BackgroundGeolocation.onHttp(async (response: HttpEvent) => {
@@ -208,7 +208,7 @@ BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isM
                     motionTriggerDelay: 30000,
                 },
             });
-            console.log(`LocationProvider::Init completed with shouldReportLocation: ${shouldReportLocation} enabled=${state.enabled}`, state);
+            console.log(`LocationProvider::Init completed with shouldReportLocation: ${shouldReportLocation} enabled=${state.enabled}`);
             authDiag(`ready done enabled=${state.enabled} native token=${await describeNativeToken()}`);
             try {
                 authDiag(`initial power save mode: ${(await BackgroundGeolocation.isPowerSaveMode()) ? 'ON' : 'OFF'}`);
@@ -223,7 +223,7 @@ BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isM
                 await BackgroundGeolocation.stop();
             }
             const afterState = await BackgroundGeolocation.getState();
-            console.log(`LocationProvider::Init afterState enabled=${state.enabled} after enabled=${afterState.enabled}`, afterState);
+            console.log(`LocationProvider::Init afterState enabled=${state.enabled} after enabled=${afterState.enabled}`);
         } catch (error: any) {
             this.handleStartError(error, 'BackgroundGeolocation.ready failed');
         }

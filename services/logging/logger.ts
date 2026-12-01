@@ -1,13 +1,21 @@
 import { consoleTransport, logger } from 'react-native-logs';
 
-import { blobUtilFileTransport, configureLogRotation } from './logFileTransport';
+import { AppState } from 'react-native';
+
+import { blobUtilFileTransport, configureLogRotation, flushLogBuffer } from './logFileTransport';
+
+// One huge logged object (store state, plugin state, lists) otherwise costs a big stringify plus a
+// big file write plus a big DevTools payload on every call.
+const MAX_ARG_LENGTH = 2000;
+const truncate = (s: string): string =>
+  s.length > MAX_ARG_LENGTH ? `${s.slice(0, MAX_ARG_LENGTH)}…[+${s.length - MAX_ARG_LENGTH} chars]` : s;
 
 const stringifyArg = (msg: unknown): string => {
-  if (typeof msg === 'string') return msg;
+  if (typeof msg === 'string') return truncate(msg);
   if (typeof msg === 'function') return `[function ${msg.name}()]`;
   if (msg instanceof Error) return msg.message;
   try {
-    return JSON.stringify(msg);
+    return truncate(JSON.stringify(msg) ?? String(msg));
   } catch {
     return String(msg);
   }
@@ -36,4 +44,8 @@ export type InitLoggerOptions = {
 export const initLogger = (options: InitLoggerOptions = {}): void => {
   configureLogRotation({ maxFiles: options.maxLogFiles, maxFileSize: options.maxLogFileSize });
   log.patchConsole();
+  // Buffered lines must reach disk before the OS can kill a backgrounded app.
+  AppState.addEventListener('change', (next) => {
+    if (next !== 'active') void flushLogBuffer();
+  });
 };

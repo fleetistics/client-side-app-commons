@@ -134,7 +134,7 @@ const removeAllFiles = async (): Promise<void> => {
  * elsewhere). Queued behind writeQueue so it can't race an in-flight appendLine.
  */
 export const clearLogFiles = (): Promise<void> => {
-  const result = writeQueue.then(removeAllFiles);
+  const result = flushLogBuffer().then(removeAllFiles);
   writeQueue = result.catch(() => {});
   return result;
 };
@@ -145,17 +145,38 @@ export const clearLogFiles = (): Promise<void> => {
  * filesystem module. Rotates daily and once a file passes MAX_FILE_SIZE, keeping at most
  * MAX_FILES on disk.
  */
-export const blobUtilFileTransport: transportFunctionType<object> = (props) => {
-  // line.length is UTF-16 code units, not bytes, so the size cap is approximate for
-  // non-ASCII text — acceptable for a soft rotation threshold.
-  const line = `${new Date().toISOString()} [${props.level.text.toUpperCase()}] ${props.msg}\n`;
-  writeQueue = writeQueue.then(() => appendLine(line)).then(
+// Lines are buffered and written in one native appendFile call per flush, instead of one bridge
+// round-trip per console.log (which made chatty screens slow, especially under the dev tools).
+const FLUSH_DELAY_MS = 1000;
+const FLUSH_SIZE = 16 * 1024;
+let buffer = '';
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Writes everything buffered so far. Safe to call any time (e.g. when the app goes to background). */
+export const flushLogBuffer = (): Promise<void> => {
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (buffer === '') return writeQueue;
+  const chunk = buffer;
+  buffer = '';
+  writeQueue = writeQueue.then(() => appendLine(chunk)).then(
     () => {
       lastWriteFailed = false;
     },
     (err) => {
-      if (!lastWriteFailed) unpatchedWarn('blobUtilFileTransport: failed to write log line', err);
+      if (!lastWriteFailed) unpatchedWarn('blobUtilFileTransport: failed to write log lines', err);
       lastWriteFailed = true;
     },
   );
+  return writeQueue;
+};
+
+export const blobUtilFileTransport: transportFunctionType<object> = (props) => {
+  // line.length is UTF-16 code units, not bytes, so the size cap is approximate for
+  // non-ASCII text — acceptable for a soft rotation threshold.
+  buffer += `${new Date().toISOString()} [${props.level.text.toUpperCase()}] ${props.msg}\n`;
+  if (buffer.length >= FLUSH_SIZE) void flushLogBuffer();
+  else flushTimer ??= setTimeout(() => void flushLogBuffer(), FLUSH_DELAY_MS);
 };
