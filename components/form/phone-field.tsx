@@ -23,6 +23,7 @@ type PhoneFieldProps<TFieldValues extends FieldValues> = {
   /** Holds the phone in international format ("+1 201-555-0123"), or null when empty. */
   name: FieldPath<TFieldValues>;
   label: string;
+  labelClassName?: string;
   editable?: boolean;
 };
 
@@ -48,6 +49,7 @@ export function PhoneField<TFieldValues extends FieldValues>({
   control,
   name,
   label,
+  labelClassName,
   editable = true,
 }: PhoneFieldProps<TFieldValues>) {
   const { t } = useTranslation();
@@ -103,7 +105,7 @@ export function PhoneField<TFieldValues extends FieldValues>({
 
   return (
     <View className="gap-1.5">
-      <Label nativeID={name}>{label}</Label>
+      <Label nativeID={name} className={labelClassName}>{label}</Label>
       <View className="flex-row gap-2">
         <Pressable
           disabled={!editable}

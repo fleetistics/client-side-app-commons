@@ -17,6 +17,7 @@ type MapIconPickerProps<TFieldValues extends FieldValues> = {
   control: Control<TFieldValues>;
   name: FieldPath<TFieldValues>;
   label: string;
+  labelClassName?: string;
   editable?: boolean;
 };
 
@@ -24,12 +25,13 @@ export function MapIconPicker<TFieldValues extends FieldValues>({
   control,
   name,
   label,
+  labelClassName,
   editable = true,
 }: MapIconPickerProps<TFieldValues>) {
   const { t } = useTranslation();
   return (
     <View className="gap-1.5">
-      <Label nativeID={name}>{label}</Label>
+      <Label nativeID={name} className={labelClassName}>{label}</Label>
       <Controller
         control={control}
         name={name}
@@ -47,12 +49,19 @@ export function MapIconPicker<TFieldValues extends FieldValues>({
                   onPress={() => onChange(key)}
                   style={{ width: '31%' }}
                   className={cn(
-                    'items-center gap-1 rounded-md border px-2 py-3',
+                    'items-center gap-1.5 rounded-md border px-2 py-3',
                     selected ? 'border-primary bg-primary/10' : 'border-input bg-background',
                     !editable && 'opacity-50'
                   )}
                 >
-                  <Icon className={selected ? 'text-primary' : 'text-foreground'} size={22} />
+                  <View
+                    className={cn(
+                      'h-10 w-10 items-center justify-center rounded-full',
+                      selected ? 'bg-primary' : 'bg-slate-900'
+                    )}
+                  >
+                    <Icon className="text-white" size={20} />
+                  </View>
                   <Text className={cn('text-xs', selected && 'font-semibold text-primary')}>
                     {t(USER_ON_MAP_ICON_LABELS[key])}
                   </Text>

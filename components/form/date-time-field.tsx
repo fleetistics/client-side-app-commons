@@ -13,6 +13,7 @@ type DateTimeFieldProps<TFieldValues extends FieldValues> = {
   /** Holds the value as unix time (seconds), or null when empty. */
   name: FieldPath<TFieldValues>;
   label: string;
+  labelClassName?: string;
   editable?: boolean;
   /** Also lets the user pick the time of day. False by default: date only. */
   timePicker?: boolean;
@@ -26,6 +27,7 @@ export function DateTimeField<TFieldValues extends FieldValues>({
   control,
   name,
   label,
+  labelClassName,
   editable = true,
   timePicker = false,
   use24Hour = false,
@@ -35,7 +37,7 @@ export function DateTimeField<TFieldValues extends FieldValues>({
 
   return (
     <View className="gap-1.5">
-      <Label nativeID={name}>{label}</Label>
+      <Label nativeID={name} className={labelClassName}>{label}</Label>
       <Controller
         control={control}
         name={name}
