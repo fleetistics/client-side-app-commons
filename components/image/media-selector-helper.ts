@@ -140,8 +140,9 @@ async function selectMedia(option: "photo" | "video" | "gallery", onChange: (eve
         }
     } else {
         try {
-            const cameraPermissionStatus = await request(Platform.OS === 'ios' ? PERMISSIONS.IOS.MEDIA_LIBRARY : PERMISSIONS.ANDROID.READ_MEDIA_IMAGES);
-            if (cameraPermissionStatus !== RESULTS.GRANTED) {
+            // iOS: PHOTO_LIBRARY is the photos permission (MEDIA_LIBRARY is the Apple Music library). LIMITED = user picked a subset, still fine.
+            const cameraPermissionStatus = await request(Platform.OS === 'ios' ? PERMISSIONS.IOS.PHOTO_LIBRARY : PERMISSIONS.ANDROID.READ_MEDIA_IMAGES);
+            if (cameraPermissionStatus !== RESULTS.GRANTED && cameraPermissionStatus !== RESULTS.LIMITED) {
                 Alert.alert('Permissions Needed', 'Enable Media access to attach photo', [
                     {
                         text: 'Go to Settings',
