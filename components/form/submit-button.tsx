@@ -14,7 +14,7 @@ export function SubmitButton({
   ...props
 }: SubmitButtonProps) {
   return (
-    <Button  {...props}>
+    <Button {...props} disabled={disabled || isSubmitting}>
       <View className="flex-row items-center gap-2">
         {isSubmitting && <ActivityIndicator size="small" color="#f59e0b" />}
         {children}
