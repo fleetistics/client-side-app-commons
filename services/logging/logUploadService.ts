@@ -6,7 +6,7 @@ import { createStandaloneRefreshApi, refreshAccessToken } from '@/client-side.Co
 import { ClientSideInfoProvider } from '@/client-side.Commons/userSession/ClientSideInfoProvider';
 import { APP_URLS } from '@/client-side.Impl/config/app-urls';
 
-import { clearLogFiles, LOG_FILES_DIR, listLogFiles } from './logFileTransport';
+import { clearLogFiles, flushLogBuffer, LOG_FILES_DIR, listLogFiles } from './logFileTransport';
 
 type LogPack = {
   fileName: string;
@@ -14,6 +14,9 @@ type LogPack = {
 };
 
 const buildLogPack = async (): Promise<LogPack | null> => {
+  // The file transport buffers lines for up to a second; write them out so the pack includes
+  // what was logged right before the user tapped Send.
+  await flushLogBuffer();
   const names = await listLogFiles();
   if (names.length === 0) return null;
 
