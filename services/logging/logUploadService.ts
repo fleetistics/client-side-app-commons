@@ -48,7 +48,10 @@ const postReport = (
       { name: 'UserDescription', data: userDescription },
       { name: 'ClientSideInfo', data: clientSideInfoJson },
       { name: 'ClientSideDate', data: new Date().toString() },
-      { name: 'IssueContext', data: issueContext ?? '' },
+      // The server treats IssueContext as required and ASP.NET binds an empty form value as
+      // null, so a report opened manually (e.g. from Settings, no error context) would be
+      // rejected with a 400 — send an explicit placeholder instead.
+      { name: 'IssueContext', data: issueContext?.trim() ? issueContext : 'User-initiated report (no error context)' },
       ...(pack && tempPath
         ? [
             {
