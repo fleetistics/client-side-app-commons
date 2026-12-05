@@ -196,6 +196,7 @@ BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isM
                     autoSync: true,
                     autoSyncThreshold: 0,
                     batchSync: true,          // <-- Sync locations to server in a single HTTP request.
+                    maxBatchSize: 20,         // <-- Cap per request; smaller queues are still sent immediately.
                     rootProperty: '.',
                     url: APP_URLS.LOCATION_REPORT_URL,
                     // No Authorization header here: the plugin adds `Bearer <authorization.accessToken>` itself.

@@ -71,10 +71,11 @@ const postReport = (
  * same multipart-upload and 401-retry pattern as media uploads (nativeUploadClient.ts),
  * sharing apiSlice's single-flight refresh latch on a 401.
  *
+ * Resolves with the server-assigned log record id (undefined if the response carried none).
  * Throws an Error describing the failure (auth expired, server rejection, etc.) instead
  * of returning a bare boolean, so callers can surface the actual reason to the user.
  */
-export const submitIssueReport = async (userDescription: string, issueContext?: string): Promise<void> => {
+export const submitIssueReport = async (userDescription: string, issueContext?: string): Promise<number | undefined> => {
   const pack = await buildLogPack();
   const clientSideInfoJson = JSON.stringify(ClientSideInfoProvider.Info);
   const tempPath = pack ? `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${pack.fileName}` : undefined;
@@ -103,6 +104,12 @@ export const submitIssueReport = async (userDescription: string, issueContext?: 
       throw new Error(`Server rejected the report (status ${response.respInfo.status})${body ? `: ${body}` : ''}`);
     }
     if (pack) await clearLogFiles();
+    try {
+      const id = (await Promise.resolve(response.json()))?.id;
+      return typeof id === 'number' ? id : undefined;
+    } catch {
+      return undefined;
+    }
   } finally {
     if (tempPath) await ReactNativeBlobUtil.fs.unlink(tempPath).catch(() => {});
   }
