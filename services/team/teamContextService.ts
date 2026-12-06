@@ -4,7 +4,7 @@ import { APP_CONFIG } from '@/client-side.Impl/config/app-config';
 import { APP_URLS } from '@/client-side.Impl/config/app-urls';
 import { AuthToken, notifyAuthLost } from '@/client-side.Commons/dataLayer/core/apiSlice';
 import { createStandaloneRefreshApi, refreshAccessToken } from '@/client-side.Commons/userSession/userSessionApi';
-import { GetIsAppActive, SubscribeIsAppActive } from '@/app.Commons/services/app-state-context';
+import { AppStateContext } from '@/client-side.Commons/services/missions/app-state-context';
 
 import type {
   TeamContext,
@@ -129,7 +129,7 @@ export class TeamContextService {
   }
 
   private constructor() {
-    SubscribeIsAppActive(this.handleAppStateChange.bind(this));
+    AppStateContext.SubscribeIsAppActive(this.handleAppStateChange.bind(this));
   }
 
   private startTeam(teamId: number): void {
@@ -200,7 +200,7 @@ export class TeamContextService {
     if (result.status === 200 && result.body) {
       this.createEmptyTeamContext();
       this.applyDelta(result.body as TeamContextDelta, true);
-      if (GetIsAppActive()) this.startPolling();
+      if (AppStateContext.GetIsAppActive()) this.startPolling();
     }
     else {
       this.stopTeamNotFound();

@@ -4,7 +4,7 @@ import { isLocationPermissionError, LocationProviderStatus, LocationProviderStat
 import BackgroundGeolocation, { AuthorizationStatus } from "react-native-background-geolocation";
 import type { AuthorizationEvent, HttpEvent, HeartbeatEvent, Location, LocationError, ProviderChangeEvent, Subscription } from '@transistorsoft/background-geolocation-types';
 import { APP_URLS } from "@/client-side.Impl/config/app-urls";
-import { SubscribeIsAppActive } from "../app-state-context";
+import { AppStateContext } from "@/client-side.Commons/services/missions/app-state-context";
 import type { AuthorizationConfig } from '@transistorsoft/background-geolocation-types';
 import { LocationTokenContext } from '@/client-side.Commons/userSession/location-token-context';
 import { USER_SESSION_CONSTS } from '@/client-side.Impl/config/userSession-consts';
@@ -230,7 +230,7 @@ BackgroundGeolocation.onMotionChange(e => console.log('[BG] motionChange', e.isM
         }
         // Destroy() may have run while ready() was pending; don't leave a listener nobody can remove.
         if (this.mIsDestroyed) return;
-        this.mUnsubscribeIsAppActive = SubscribeIsAppActive((isActive) => {
+        this.mUnsubscribeIsAppActive = AppStateContext.SubscribeIsAppActive((isActive) => {
             if (!isActive) return;
             LocationService.GetInstance().GetCurrentLocationAsync();
         });

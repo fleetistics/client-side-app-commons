@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { uploadBinaryFile } from "./nativeUploadClient";
-import { GetIsAppActive, SubscribeIsAppActive } from "../app-state-context";
+import { AppStateContext } from "@/client-side.Commons/services/missions/app-state-context";
 import { StringUtils } from "@/client-side.Commons/helpers/string";
 
 import { AuthToken, notifyAuthLost } from "@/client-side.Commons/dataLayer/core/apiSlice";
@@ -58,7 +58,7 @@ export class MediaUploadService {
             else if (isAppActive && this.mIsUploadingStopped && this.mRestarTimer == null) {
                 this.mRestarTimer = setTimeout(() => {
                     this.mRestarTimer = null;
-                    if (GetIsAppActive() && this.mIsUploadingStopped) {
+                    if (AppStateContext.GetIsAppActive() && this.mIsUploadingStopped) {
                         this.mIsUploadingStopped = false;
                         this.processQueue();
                     }
@@ -70,7 +70,7 @@ export class MediaUploadService {
     }
     private constructor() {
         //onsole.log("MediaUploadService::constructor");
-        SubscribeIsAppActive(this.handleAppStateChange.bind(this));
+        AppStateContext.SubscribeIsAppActive(this.handleAppStateChange.bind(this));
         AsyncStorage.getItem('MediaUploadService.mQueue').then((value) => {
             console.log("MediaUploadService::loadFromStorage this.mQueue", value);
             if (!StringUtils.isEmpty(value)) {
@@ -78,7 +78,7 @@ export class MediaUploadService {
                 //console.log(`loadFromStorage this.mQueue size ${this.mQueue.length}`);
                 if (this.mQueue.length > 0) {
                     this.mRestarTimer = setTimeout(() => {
-                        if (GetIsAppActive() && !this.mIsProcessing) {
+                        if (AppStateContext.GetIsAppActive() && !this.mIsProcessing) {
                             //console.log("MediaUploadService constructor  Upload restarted");
                             this.processQueue();
                         }
