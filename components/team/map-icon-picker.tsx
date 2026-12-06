@@ -9,7 +9,7 @@ import { cn } from '@/uiColorScheme/utils';
 import {
   USER_ON_MAP_ICON_LABELS,
   UserOnMapIcon,
-} from '@/client-side.Commons/dataLayer/model/team/team-map-icons';
+} from '@/client-side.Commons/dataLayer/model/map/user-on-map-icons';
 
 const ORDER = Object.values(UserOnMapIcon).filter((v): v is UserOnMapIcon => typeof v === 'number');
 

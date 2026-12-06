@@ -14,7 +14,7 @@ import {
   VenetianMask,
   type LucideIcon,
 } from '@/components/ui/icons';
-import { UserOnMapIcon } from '@/client-side.Commons/dataLayer/model/team/team-map-icons';
+import { UserOnMapIcon } from '@/client-side.Commons/dataLayer/model/map/user-on-map-icons';
 
 export type UserOnMapIconName =
   | 'Navigation'
