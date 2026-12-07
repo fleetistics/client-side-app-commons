@@ -52,6 +52,7 @@ async function selectMedia(option: "photo" | "video" | "gallery", onChange: (eve
             if (!value || !value!.find(e => (e.Url == url))) {
 
                 let newMedia = {
+                    Id:-1,
                     Guid: uuidv4(),
                     GroupKey: groupKey,
                     MediaType: mediaTypeParser(image.mime),
