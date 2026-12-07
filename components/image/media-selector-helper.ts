@@ -65,7 +65,7 @@ async function selectMedia(option: "photo" | "video" | "gallery", onChange: (eve
                 console.log('mediaResponseHandler newMedia', newMedia);
                 selectedUploadeMedias.push(newMedia);
                 if (APP_CONFIG.InstandMediaUpload) {
-                    MediaUploadService.EnqueueSingleMedia(newMedia.Guid, newMedia.Url, newMedia.MediaType);
+                    MediaUploadService.EnqueueSingleMedia(newMedia.Guid, newMedia.Url!, newMedia.MediaType!);
                 }
                 if (singleMode) break;
             }
